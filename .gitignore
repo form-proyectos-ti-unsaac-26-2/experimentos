@@ -1,0 +1,12 @@
+# Entornos y artefactos generados
+.venv/
+__pycache__/
+*.pyc
+
+# Configuración local (contiene el dominio del VPS)
+.env
+
+# Resultados: son evidencia, no código. Se conservan fuera de git para que cada
+# corrida se guarde y se respalde por separado (ver README de cada carpeta).
+resultados/
+datos/
