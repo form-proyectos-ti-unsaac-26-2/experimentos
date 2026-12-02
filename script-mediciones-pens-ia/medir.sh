@@ -50,12 +50,16 @@ detectar_python() {
 }
 
 venv_python() {
-	if [[ -x "$DIR/.venv/Scripts/python.exe" ]]; then echo "$DIR/.venv/Scripts/python.exe"
-	else echo "$DIR/.venv/bin/python"; fi
+	# En Git Bash un .exe nativo no trae el bit de ejecución de POSIX, así que
+	# «test -x» da falso con el intérprete de Windows: se comprueba existencia.
+	if [[ -f "$DIR/.venv/Scripts/python.exe" ]]; then echo "$DIR/.venv/Scripts/python.exe"
+	elif [[ -f "$DIR/.venv/bin/python" ]]; then echo "$DIR/.venv/bin/python"
+	else echo "$DIR/.venv/bin/python"
+	fi
 }
 
 preparar_entorno() {
-	if [[ ! -x "$(venv_python)" ]]; then
+	if [[ ! -f "$(venv_python)" ]]; then
 		local base
 		base="$(detectar_python)" || morir "hace falta Python 3.8 o superior"
 		msg "creando entorno virtual en .venv (una sola vez)"
@@ -73,9 +77,14 @@ preparar_entorno() {
 			printf '%s' "$huella" > "$marca"
 		fi
 	fi
-}
 
-PY="$(venv_python)"
+	# Se resuelve aquí y no al arrancar: en la primera corrida .venv todavía no
+	# existe cuando se lee el script, y en Windows la ruta cambia (Scripts/).
+	PY="$(venv_python)"
+	[[ -f "$PY" ]] || morir "el entorno virtual no tiene intérprete ($PY): borra .venv y repite"
+	"$PY" -c 'import sys' 2>/dev/null \
+		|| morir "el intérprete del entorno virtual no arranca ($PY): borra .venv y repite"
+}
 
 # --------------------------------------------------------------------------- #
 # Subcomandos
