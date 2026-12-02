@@ -445,6 +445,13 @@ def main(argv=None) -> int:
     args.servidor_local = normalizar_capacidad(args.servidor_local)
     args.servidor_salida = normalizar_capacidad(args.servidor_salida) \
         if args.servidor_salida else None
+    if args.clientes_totales > args.clientes and not args.etiqueta_equipo:
+        error("corrida de varios equipos sin --etiqueta-equipo: las imágenes clonadas de un "
+              "laboratorio comparten hostname y todas las muestras quedarían con la misma "
+              "etiqueta, sin forma de saber qué equipo midió qué.")
+        error("Pon una etiqueta distinta en cada equipo, por ejemplo --etiqueta-equipo "
+              "PC-310-01, y vuelve a ejecutar.")
+        return 2
     args.etiqueta_equipo = args.etiqueta_equipo or f"{platform.node()}"
 
     if args.pocas_muestras:
