@@ -488,9 +488,13 @@ def main(argv=None) -> int:
         with candado:
             lote, pendientes[:] = list(pendientes), []
         escribir_jsonl(archivo, lote)
-        if endpoint and lote:
-            envio = subir(endpoint, lote)
-            envio["endpoint"] = endpoint
+        if lote and not args.sin_envio:
+            if endpoint:
+                envio = subir(endpoint, lote)
+                envio["endpoint"] = endpoint
+            else:
+                envio = {"enviado": False, "endpoint": None,
+                         "motivo": "RESULTS_ENDPOINT no configurado en .env"}
             registrar_envio(diario, lote, envio)
             if not envio["enviado"]:
                 aviso(f"no se pudo enviar el lote ({envio.get('motivo')}); "
