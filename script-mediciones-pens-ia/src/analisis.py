@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from comun import (RAIZ, aviso, cargar_json, endpoint_mediciones, escribir_jsonl,
+                   etiqueta_desde_ip, red_del_laboratorio,
                    estadisticas, leer_env, leer_jsonl, msg)
 
 DISENO = cargar_json(RAIZ / "config" / "diseno.json")
@@ -55,6 +56,47 @@ def cargar(rutas) -> list:
                 continue
             registros.extend(leer_jsonl(candidato))
     return registros
+
+
+def corregir_por_subred(registros: list) -> dict:
+    """Reetiqueta laboratorio y equipo con la IPv4 guardada y config/redes.json.
+
+    Las imágenes clonadas comparten hostname, y una persona puede escribir el
+    laboratorio equivocado al pegar el comando. La muestra ya lleva su IPv4, así
+    que la subred identifica el ambiente sin depender de nadie. El almacén no se
+    toca: el cambio ocurre en memoria y el informe deja constancia.
+    """
+    resumen = {}
+    for registro in registros:
+        red = registro.get("red") or {}
+        entrada = red_del_laboratorio(red.get("ipv4"))
+        if not entrada:
+            continue
+        laboratorio = str(entrada.get("laboratorio"))
+        etiqueta = etiqueta_desde_ip(red.get("ipv4"), laboratorio) or registro.get(
+            "etiqueta_equipo")
+        if (registro.get("laboratorio") == laboratorio
+                and registro.get("etiqueta_equipo") == etiqueta):
+            continue
+        registro["_laboratorio_original"] = registro.get("laboratorio")
+        registro["_etiqueta_original"] = registro.get("etiqueta_equipo")
+        registro["laboratorio"] = laboratorio
+        registro["etiqueta_equipo"] = etiqueta
+        resumen[laboratorio] = resumen.get(laboratorio, 0) + 1
+
+    if not resumen:
+        return resumen
+
+    # Lo declarado era el total de todas las máquinas juntas. Separadas por
+    # ambiente, el total del grupo es equipos × clientes de cada equipo.
+    for conjunto in agrupar(registros).values():
+        if not any(r.get("_laboratorio_original") for r in conjunto):
+            continue
+        equipos = len({r.get("etiqueta_equipo") for r in conjunto})
+        por_equipo = max((r.get("clientes_concurrentes") or 1) for r in conjunto)
+        for registro in conjunto:
+            registro["clientes_totales_declarados"] = equipos * por_equipo
+    return resumen
 
 
 def clientes_de(registro) -> int:
@@ -458,6 +500,7 @@ def informar(registros: list, salida_json=None) -> int:
         return 1
 
     reglas = DISENO["reglas_atribucion"]
+    correcciones = corregir_por_subred(registros)
     grupos = agrupar(registros)
     marcas = sorted(r.get("timestamp_utc", "") for r in registros if r.get("timestamp_utc"))
     runs = sorted({r.get("run_id") for r in registros})
@@ -470,6 +513,16 @@ def informar(registros: list, salida_json=None) -> int:
     print(f"Muestras: {len(registros)}   runs: {len(runs)}   laboratorios: {', '.join(labs)}")
     print(f"Periodo UTC: {marcas[0]} .. {marcas[-1]}")
     print(f"Reglas de atribución: {RAIZ / 'config' / 'diseno.json'} (pre-registradas)")
+
+    if correcciones:
+        print()
+        print("0. CORRECCIONES POR SUBRED (el almacén no se modifica)")
+        linea()
+        for laboratorio, cuantas in sorted(correcciones.items()):
+            print(f"   laboratorio {laboratorio}: {cuantas} muestras reetiquetadas; "
+                  "equipo = laboratorio-<último octeto de la IPv4>")
+        print("   Motivo: etiqueta repetida (imágenes clonadas) o laboratorio declarado "
+              "a mano. La IPv4 guardada en cada muestra manda.")
 
     print()
     print("1. CONTROL DE LA CORRIDA")

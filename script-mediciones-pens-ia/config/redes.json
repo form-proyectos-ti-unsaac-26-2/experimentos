@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "descripcion": "Laboratorio por subred del equipo. Evita depender de que una persona escriba el laboratorio correcto: la muestra ya guarda su IPv4, así que la subred identifica el ambiente. Se usa al medir cuando no se pasa --laboratorio, y al analizar para corregir muestras antiguas sin tocar el almacén.",
+  "nota": "Los prefijos son los del pabellón de la EPIIS; si una red cambia de rango, se actualiza aquí antes de medir (queda versionado con el código).",
+  "redes": [
+    {
+      "prefijo": "192.168.100.",
+      "laboratorio": "311",
+      "ambiente": "Wi-Fi Laboratorio 311"
+    },
+    {
+      "prefijo": "192.168.0.",
+      "laboratorio": "310",
+      "ambiente": "Wi-Fi Laboratorio 310"
+    }
+  ]
+}

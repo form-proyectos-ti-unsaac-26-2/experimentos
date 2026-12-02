@@ -21,6 +21,37 @@ from urllib.parse import urlparse
 ESQUEMA = "pens-ia/medicion/1"
 RAIZ = Path(__file__).resolve().parent.parent
 
+
+# --------------------------------------------------------------------------- #
+# Laboratorio por subred
+# --------------------------------------------------------------------------- #
+def mapa_redes() -> dict:
+    """config/redes.json: prefijo de subred -> laboratorio. Vacío si no existe."""
+    try:
+        return cargar_json(RAIZ / "config" / "redes.json")
+    except (OSError, ValueError):
+        return {}
+
+
+def red_del_laboratorio(ipv4: str):
+    """Entrada de config/redes.json que cubre esta IPv4, o None."""
+    ipv4 = (ipv4 or "").strip()
+    if not ipv4:
+        return None
+    for entrada in mapa_redes().get("redes", []):
+        prefijo = str(entrada.get("prefijo") or "").strip()
+        if prefijo and ipv4.startswith(prefijo):
+            return entrada
+    return None
+
+
+def etiqueta_desde_ip(ipv4: str, laboratorio: str) -> str:
+    """Etiqueta única por equipo: las imágenes clonadas comparten hostname."""
+    ipv4 = (ipv4 or "").strip()
+    if ipv4.count(".") == 3:
+        return f"{laboratorio}-{ipv4.rsplit('.', 1)[-1]}"
+    return ""
+
 # En consolas de Windows (cp1252) un carácter fuera de esa tabla —una flecha,
 # por ejemplo— aborta el informe con UnicodeEncodeError. Se degrada a "?" en vez
 # de perder la corrida.

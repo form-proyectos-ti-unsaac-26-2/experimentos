@@ -29,6 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from comun import (ESQUEMA, RAIZ, ahora, aviso, cargar_json, endpoint_capacidad,
+                   etiqueta_desde_ip, red_del_laboratorio,
                    endpoint_mediciones, error, escribir_jsonl, es_equipo_local,
                    host_de_url, leer_env, msg, normalizar_capacidad, nuevo_id)
 from pruebas import capacidad_bajada, capacidad_subida, latencia_tcp, peticion_http
@@ -59,6 +60,7 @@ def construir_contexto(args, diseno: dict, red: dict) -> dict:
         "laboratorio": args.laboratorio,
         "ambiente": args.ambiente,
         "condicion": args.condicion,
+        "condicion_origen": getattr(args, "condicion_origen", "declarada"),
         "franja_horaria": franja_actual(diseno.get("ventanas_punta", [])),
         "clientes_concurrentes": args.clientes,
         "clientes_totales_declarados": args.clientes_totales,
@@ -330,6 +332,31 @@ def validar_red_institucional(args, red: dict) -> bool:
     return True
 
 
+def run_por_defecto(laboratorio: str, condicion: str) -> str:
+    """Nombre de corrida que coincide en todos los equipos sin escribirlo.
+
+    Con la hora en el nombre, dos equipos que empiezan en minutos distintos
+    quedaban en runs separados y el análisis no los sumaba; con laboratorio,
+    condición y fecha, todos los equipos de la misma franja caen en el mismo
+    grupo. Para distinguir dos intentos el mismo día, pasa --run.
+    """
+    fecha = time.strftime("%Y-%m-%d")
+    etiqueta = condicion.replace("_concurrente", "").replace("_", "-")
+    return f"{laboratorio}-{etiqueta}-{fecha}"
+
+
+def condicion_derivada(diseno: dict, clientes: int) -> str:
+    """La condición sale de la hora y de la concurrencia, no de la memoria de nadie.
+
+    Punta 09:00-11:00 y 16:00-18:00 (config/diseno.json). Con más de un cliente la
+    condición es la variante concurrente; con uno, la de sesión única.
+    """
+    franja = franja_actual(diseno.get("ventanas_punta", []))
+    if clientes > 1:
+        return "punta_concurrente" if franja == "punta" else "valle_concurrente"
+    return "punta_1" if franja == "punta" else "linea_base"
+
+
 def validar(args, diseno):
     for etiqueta, url in (("--servidor-local", args.servidor_local),
                           ("--servidor-salida", args.servidor_salida)):
@@ -368,8 +395,11 @@ def main(argv=None) -> int:
         description="Medición de conectividad EPIIS: tramo local contra salida a Internet.")
     p.add_argument("--laboratorio", help="código del laboratorio o ambiente (ej. 309)")
     p.add_argument("--ambiente", default="", help="descripción libre del punto de medida")
-    p.add_argument("--condicion", choices=CONDICIONES, default="linea_base")
-    p.add_argument("--run", default=None, help="identificador del run compartido entre equipos")
+    p.add_argument("--condicion", choices=CONDICIONES, default=None,
+                   help="por defecto se deriva de la hora (punta/valle) y de --clientes")
+    p.add_argument("--run", default=None,
+                   help="por defecto <laboratorio>-<franja>-<fecha>, igual en todos los "
+                        "equipos; pásalo para separar dos corridas de la misma franja")
     p.add_argument("--repeticiones", type=int, default=None)
     p.add_argument("--clientes", type=int, default=1,
                    help="clientes concurrentes de ESTE equipo")
@@ -422,9 +452,8 @@ def main(argv=None) -> int:
         imprimir_plan(diseno)
         return 0
     if not args.laboratorio:
-        error("falta --laboratorio (ej. --laboratorio 309); sin ese dato la muestra no "
-              "sirve como evidencia")
-        return 2
+        # Se infiere de la subred más abajo, cuando ya se conoce la IPv4 del equipo.
+        pass
     if args.solo:
         args.solo = {s.strip() for s in args.solo.split(",") if s.strip()}
 
@@ -445,14 +474,6 @@ def main(argv=None) -> int:
     args.servidor_local = normalizar_capacidad(args.servidor_local)
     args.servidor_salida = normalizar_capacidad(args.servidor_salida) \
         if args.servidor_salida else None
-    if args.clientes_totales > args.clientes and not args.etiqueta_equipo:
-        error("corrida de varios equipos sin --etiqueta-equipo: las imágenes clonadas de un "
-              "laboratorio comparten hostname y todas las muestras quedarían con la misma "
-              "etiqueta, sin forma de saber qué equipo midió qué.")
-        error("Pon una etiqueta distinta en cada equipo, por ejemplo --etiqueta-equipo "
-              "PC-310-01, y vuelve a ejecutar.")
-        return 2
-    args.etiqueta_equipo = args.etiqueta_equipo or f"{platform.node()}"
 
     if args.pocas_muestras:
         args.repeticiones = 1
@@ -472,11 +493,41 @@ def main(argv=None) -> int:
         aviso("RESULTS_ENDPOINT no está configurado en .env: los resultados se guardan "
               "solo en local (JSONL). Copia .env.example a .env y pon el dominio del VPS")
 
-    args.run = args.run or f"{time.strftime('%Y%m%d-%H%M%S')}-{args.laboratorio}"
     args.repeticion_actual = 0
     red = info_enlace()
     if not validar_red_institucional(args, red):
         return 2
+
+    if not args.laboratorio:
+        entrada = red_del_laboratorio(red.get("ipv4"))
+        if not entrada:
+            error("no se pudo inferir el laboratorio por la subred del equipo "
+                  f"({red.get('ipv4') or 'sin IPv4'}): no está en config/redes.json.")
+            error("Pasa --laboratorio N o agrega la subred al mapa antes de medir.")
+            return 2
+        args.laboratorio = str(entrada.get("laboratorio"))
+        msg(f"laboratorio {args.laboratorio} inferido por la subred "
+            f"({red.get('ipv4')} -> {entrada.get('ambiente') or 'según config/redes.json'})")
+    else:
+        entrada = red_del_laboratorio(red.get("ipv4"))
+        if entrada and str(entrada.get("laboratorio")) != str(args.laboratorio):
+            aviso(f"declaraste el laboratorio {args.laboratorio}, pero la subred del equipo "
+                  f"({red.get('ipv4')}) corresponde al {entrada.get('laboratorio')}: "
+                  "revisa dónde estás conectado o corrige --laboratorio")
+
+    if not args.etiqueta_equipo:
+        args.etiqueta_equipo = (etiqueta_desde_ip(red.get("ipv4"), args.laboratorio)
+                               or f"{platform.node()}")
+
+    if not args.condicion:
+        args.condicion = condicion_derivada(diseno, args.clientes)
+        args.condicion_origen = "derivada"
+        msg(f"condición {args.condicion} derivada de la hora y de --clientes "
+            f"({args.clientes}); usa --condicion para declararla explícitamente")
+    else:
+        args.condicion_origen = "declarada"
+
+    args.run = args.run or run_por_defecto(args.laboratorio, args.condicion)
     ctx = construir_contexto(args, diseno, red)
 
     carpeta = Path(args.salida)
