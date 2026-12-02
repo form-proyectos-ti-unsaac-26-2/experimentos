@@ -1,0 +1,191 @@
+{
+  "nota": "Transacciones reales que el material del curso exige con Internet. No hay servicios genéricos de medición (speedtest.net ni similares): cada entrada cita de dónde sale la acción. 'nucleo' es el conjunto que se mide por defecto; 'completo' agrega el resto de las guías. Cada servicio externo se declara como tal: medir contra Google, Microsoft, Scopus o el portal estatal es una elección informada, no un requisito del proyecto.",
+  "nucleo": ["classroom", "colab", "drive", "datos-abiertos", "datos-abiertos-busqueda", "portal-unsaac", "chatgpt"],
+  "servicios": [
+    {
+      "id": "classroom",
+      "nombre": "Google Classroom",
+      "url": "https://classroom.google.com/",
+      "tramo": "salida",
+      "tope_bytes": 524288,
+      "accion": "abrir el aula del curso y revisar material o tareas",
+      "fuente": "informe: 5.alcance.tex:14 (perfil de usuarios: Google Classroom)",
+      "servicio_externo": "Google",
+      "requiere_sesion": true,
+      "limite": "sin sesión solo se mide DNS, TCP, TLS, primer byte y el inicio del cuerpo; no el recurso autenticado"
+    },
+    {
+      "id": "colab",
+      "nombre": "Google Colab",
+      "url": "https://colab.research.google.com/",
+      "tramo": "salida",
+      "tope_bytes": 1048576,
+      "accion": "abrir el entorno de cuadernos y ejecutar la práctica de estructuras",
+      "fuente": "informe: 5.alcance.tex:14; guías 11 y 12 del grupo B (Pensamiento Computacional e IA) usan Google Colab",
+      "servicio_externo": "Google",
+      "requiere_sesion": true,
+      "limite": "la ejecución de un cuaderno no se automatiza: se registra como observación de uso real"
+    },
+    {
+      "id": "drive",
+      "nombre": "Google Drive",
+      "url": "https://drive.google.com/",
+      "tramo": "salida",
+      "tope_bytes": 524288,
+      "accion": "subir o descargar el archivo de trabajo del laboratorio",
+      "fuente": "informe: 5.alcance.tex:14 y 5.alcance.tex:59 (carga de archivos a Drive)",
+      "servicio_externo": "Google",
+      "requiere_sesion": true,
+      "limite": "sin sesión no se mide la subida real; la capacidad de subida se mide contra el VPS y el servidor de referencia"
+    },
+    {
+      "id": "datos-abiertos",
+      "nombre": "Portal Nacional de Datos Abiertos (portada)",
+      "url": "https://www.datosabiertos.gob.pe/",
+      "tramo": "salida",
+      "tope_bytes": 1572864,
+      "accion": "entrar al portal para localizar un dataset de la Región Cusco",
+      "fuente": "guía 07 (grupo A, unidad 2), actividad 1, paso 1",
+      "servicio_externo": "Plataforma Nacional de Datos Abiertos (Estado peruano)",
+      "requiere_sesion": false,
+      "limite": "no incluye la descarga del CSV concreto, cuyo tamaño y URL cambian con el tiempo"
+    },
+    {
+      "id": "datos-abiertos-busqueda",
+      "nombre": "Portal Nacional de Datos Abiertos (consulta 'cusco')",
+      "url": "https://www.datosabiertos.gob.pe/search/type/dataset?query=cusco",
+      "tramo": "salida",
+      "tope_bytes": 1572864,
+      "accion": "consultar por 'cusco' y revisar el resultado de la búsqueda",
+      "fuente": "guía 07 (grupo A, unidad 2), actividad 1, paso 2 (se busca la palabra 'cusco')",
+      "servicio_externo": "Plataforma Nacional de Datos Abiertos (Estado peruano)",
+      "requiere_sesion": false,
+      "limite": "si el portal cambia la ruta de búsqueda, la transacción falla: se registra el estado HTTP, no se corrige a mano"
+    },
+    {
+      "id": "portal-unsaac",
+      "nombre": "Portal de la UNSAAC",
+      "url": "https://www.unsaac.edu.pe/",
+      "tramo": "salida",
+      "tope_bytes": 524288,
+      "accion": "consultar información o trámite institucional en línea",
+      "fuente": "guía 02, sección DNS (el ejemplo del curso usa www.unsaac.edu.pe); informe: 1.finalidad.tex:11 (trámites en línea)",
+      "servicio_externo": "UNSAAC",
+      "requiere_sesion": false,
+      "limite": "estar dentro del dominio no garantiza que el servidor esté en la red local"
+    },
+    {
+      "id": "chatgpt",
+      "nombre": "ChatGPT",
+      "url": "https://chatgpt.com/",
+      "tramo": "salida",
+      "tope_bytes": 524288,
+      "accion": "generar el resumen académico o el esquema de la actividad",
+      "fuente": "guía 03 (grupo A, unidad 1), actividades 1 y 3",
+      "servicio_externo": "OpenAI",
+      "requiere_sesion": true,
+      "limite": "sin sesión solo se mide el transporte hasta la página inicial"
+    },
+    {
+      "id": "copilot",
+      "nombre": "Microsoft Copilot",
+      "url": "https://copilot.microsoft.com/",
+      "tramo": "salida",
+      "tope_bytes": 524288,
+      "accion": "completar el esquema académico con Copilot",
+      "fuente": "guía 03 (grupo A, unidad 1), actividades 2 y 4",
+      "servicio_externo": "Microsoft",
+      "requiere_sesion": true,
+      "limite": "sin sesión solo se mide el transporte hasta la página inicial"
+    },
+    {
+      "id": "scholar",
+      "nombre": "Google Académico",
+      "url": "https://scholar.google.com/",
+      "tramo": "salida",
+      "tope_bytes": 524288,
+      "accion": "buscar artículos y fuentes primarias para la tarea",
+      "fuente": "guía 05 (grupo A, unidad 1), actividad 1",
+      "servicio_externo": "Google",
+      "requiere_sesion": false,
+      "limite": "Google puede devolver una página de verificación; se registra el estado HTTP obtenido"
+    },
+    {
+      "id": "scopus",
+      "nombre": "Scopus (fuentes)",
+      "url": "https://www.scopus.com/sources",
+      "tramo": "salida",
+      "tope_bytes": 524288,
+      "accion": "evaluar una revista científica y su factor de impacto",
+      "fuente": "guía 05 (grupo A, unidad 1), actividad 3",
+      "servicio_externo": "Elsevier",
+      "requiere_sesion": true,
+      "limite": "requiere suscripción para el contenido; el transporte sí se mide"
+    },
+    {
+      "id": "ieee",
+      "nombre": "IEEE Xplore",
+      "url": "https://ieeexplore.ieee.org/Xplore/home.jsp",
+      "tramo": "salida",
+      "tope_bytes": 524288,
+      "accion": "explorar el repositorio y descargar artículos de acceso libre",
+      "fuente": "guía 05 (grupo A, unidad 1), actividades 2 y 4",
+      "servicio_externo": "IEEE",
+      "requiere_sesion": true,
+      "limite": "la descarga de PDF requiere acceso; se mide el transporte a la portada"
+    },
+    {
+      "id": "redalyc",
+      "nombre": "Redalyc",
+      "url": "https://www.redalyc.org/",
+      "tramo": "salida",
+      "tope_bytes": 524288,
+      "accion": "consultar un repositorio de acceso abierto",
+      "fuente": "guía 05 (grupo A, unidad 1), fundamento teórico: repositorios digitales",
+      "servicio_externo": "Redalyc",
+      "requiere_sesion": false,
+      "limite": "ninguno adicional: página pública"
+    },
+    {
+      "id": "plagiarism-checker",
+      "nombre": "Plagiarism Checker X",
+      "url": "https://plagiarismcheckerx.com/",
+      "tramo": "salida",
+      "tope_bytes": 524288,
+      "accion": "verificar similitud del documento de la práctica",
+      "fuente": "guía 06 del grupo D, actividades 1 y 2",
+      "servicio_externo": "Plagiarism Checker X",
+      "requiere_sesion": false,
+      "limite": "la verificación real se hace con el escritorio instalado; aquí solo se mide el acceso al sitio"
+    }
+  ],
+  "objetivos_icmp": [
+    {
+      "id": "puerta_enlace",
+      "nombre": "Puerta de enlace del equipo",
+      "tramo": "local",
+      "destino": "PUERTA_ENLACE",
+      "fuente": "guía 02, actividad 1: ipconfig identifica la puerta de enlace predeterminada",
+      "mide": "el primer salto: AP, switch de acceso y cableado del laboratorio",
+      "limite": "si el equipo tiene IP manual, la puerta puede estar mal configurada y el ping fallará por esa causa"
+    },
+    {
+      "id": "campus_unsaac",
+      "nombre": "Red de la UNSAAC (200.48.82.6)",
+      "tramo": "campus",
+      "destino": "200.48.82.6",
+      "fuente": "guía 02, actividad 1: 'Ejecuta el comando ping 200.48.82.6'",
+      "mide": "el tramo institucional entre el pabellón y la red de la universidad: fuera del alcance del proyecto",
+      "limite": "ICMP puede estar filtrado en ese destino; un fallo no prueba caída del enlace"
+    },
+    {
+      "id": "salida_vps",
+      "nombre": "VPS del proyecto",
+      "tramo": "salida",
+      "destino": "HOST_VPS",
+      "fuente": "decisión del experimento: el VPS es el extremo propio que atraviesa la salida a Internet",
+      "mide": "latencia y pérdida del camino completo hasta Internet",
+      "limite": "ICMP puede estar filtrado en el VPS; se complementa con la latencia TCP de la prueba de capacidad"
+    }
+  ]
+}

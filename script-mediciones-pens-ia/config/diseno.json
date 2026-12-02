@@ -1,0 +1,157 @@
+{
+  "version": "1.0.0",
+  "descripcion": "Diseño pre-registrado del experimento de conectividad. Los umbrales de este archivo NO son metas del proyecto ni requisitos: son reglas de análisis declaradas antes de medir, para que el veredicto no se elija después de ver los datos. Cualquier cambio a este archivo debe hacerse antes de la corrida y quedar en el registro del equipo.",
+  "ventanas_punta": [
+    {
+      "inicio": "09:00",
+      "fin": "11:00",
+      "fuente": "informe: 5.alcance.tex:13 (horas pico declaradas)"
+    },
+    {
+      "inicio": "16:00",
+      "fin": "18:00",
+      "fuente": "informe: 5.alcance.tex:13 (horas pico declaradas)"
+    }
+  ],
+  "defaults": {
+    "repeticiones": 5,
+    "paquetes_ping": 20,
+    "tope_bytes": 1572864,
+    "repeticiones_transaccion": 1,
+    "paquetes_ping_transaccion": 0,
+    "tope_bytes_capacidad": 4194304,
+    "tope_bytes_capacidad_subida": 2097152,
+    "tiempo_espera_s": 20.0
+  },
+  "protocolo": [
+    {
+      "id": "R0",
+      "condicion": "linea_base",
+      "franja": "valle",
+      "clientes": 1,
+      "repeticiones": 5,
+      "proposito": "línea base del tramo local y de la salida sin concurrencia ni hora punta; es la referencia contra la que se compara todo lo demás",
+      "comando": "./medir.sh --laboratorio 309 --condicion linea_base --clientes 1 --servidor-local http://<ip-referencia>:8080"
+    },
+    {
+      "id": "R1",
+      "condicion": "punta_1",
+      "franja": "punta",
+      "clientes": 1,
+      "repeticiones": 5,
+      "proposito": "control de hora: misma carga que R0, en hora punta. Aísla el efecto de la hora del efecto de la concurrencia",
+      "comando": "./medir.sh --laboratorio 309 --condicion punta_1 --clientes 1 --servidor-local http://<ip-referencia>:8080"
+    },
+    {
+      "id": "R2",
+      "condicion": "punta_concurrente",
+      "franja": "punta",
+      "clientes": "N del inventario (24 = aforo declarado, solo como techo)",
+      "repeticiones": 5,
+      "proposito": "condición declarada como problemática: aula llena en hora punta. Es la que permite separar congestión de enlace de congestión de la WLAN",
+      "comando": "./medir.sh --laboratorio 309 --condicion punta_concurrente --clientes 24 --clientes-totales 24 --run <id-compartido>"
+    },
+    {
+      "id": "R3",
+      "condicion": "valle_concurrente",
+      "franja": "valle",
+      "clientes": "N del inventario",
+      "repeticiones": 5,
+      "proposito": "control de concurrencia: misma carga que R2, fuera de hora punta. Si también falla aquí, la causa no es la hora punta",
+      "comando": "./medir.sh --laboratorio 309 --condicion valle_concurrente --clientes 24 --clientes-totales 24 --run <id-compartido>"
+    },
+    {
+      "id": "R4",
+      "condicion": "uso_real",
+      "franja": "clase en curso",
+      "clientes": 1,
+      "repeticiones": 1,
+      "proposito": "observación durante una clase real, sin carga sintética: registra la transacción del curso y la latencia en el momento en que los estudiantes efectivamente la usan",
+      "comando": "./medir.sh --laboratorio 309 --condicion uso_real --clientes 1 --pocas-muestras"
+    }
+  ],
+  "reglas_atribucion": {
+    "nota": "Árbol de decisión aplicado en este orden; la primera regla que se cumple fija la atribución. Todas son reglas de análisis, no umbrales de aceptación del proyecto.",
+    "orden": [
+      "escalamiento",
+      "primer_salto",
+      "salida_limitada",
+      "local_limitado",
+      "mixto",
+      "sin_degradacion"
+    ],
+    "primer_salto": {
+      "perdida_pct_max": 1.0,
+      "latencia_mediana_ms_max": 5.0,
+      "justificacion": "un enlace local sano en un laboratorio (AP + switch + cable) responde al primer salto en pocos milisegundos y sin pérdida. Por encima de 5 ms o 1 % de pérdida el tramo local ya está aportando degradación"
+    },
+    "salida_limitada": {
+      "razon_salida_local_max": 0.2,
+      "justificacion": "el mismo instrumento, el mismo tamaño de transferencia y el mismo número de clientes dan al menos 5 veces menos caudal por la salida que por el tramo local. Eso atribuye el cuello de botella a lo que hay más allá del switch de acceso, no a la red del laboratorio"
+    },
+    "local_limitado": {
+      "eficiencia_lan_min": 0.1,
+      "justificacion": "la eficiencia es caudal medido dividido por la tasa de enlace que el propio SO reporta para la interfaz. Un 10 % de la tasa negociada es un piso deliberadamente bajo: una WLAN sana entrega mucho más, y una WLAN degradada queda por debajo"
+    },
+    "escalamiento": {
+      "caida_relativa_max": 0.5,
+      "justificacion": "si el caudal agregado del tramo local cae a menos de la mitad al pasar de 1 a N clientes, la propia red local pierde capacidad con la concurrencia: eso no lo puede causar el enlace de salida"
+    },
+    "tolerancia_reproduccion": 1.5,
+    "justificacion_tolerancia": "una cifra declarada se da por reproducida si la mediana medida no supera 1,5 veces el valor declarado. No se exige coincidencia exacta: el instrumento es distinto (prueba de velocidad del informe frente a transferencia HTTP medida aquí)",
+    "mixto": {
+      "razon_max": 0.5,
+      "justificacion": "si la salida entrega entre el 20 % y el 50 % del caudal local, ninguno de los dos tramos explica por sí solo la pérdida; se reporta como mixto y se repite la medición en otra franja antes de concluir"
+    }
+  },
+  "cifras_declaradas_a_contrastar": [
+    {
+      "id": "wifi_0_14",
+      "valor_mbps": 0.14,
+      "sentido": "bajada",
+      "tipo_enlace": "wifi",
+      "fuente": "informe: 4.alternativas.tex:7 y 8.anexos.tex:5 (Figura 1, prueba inalámbrica en 309-312)",
+      "limite": "la captura del anexo es una prueba de speedtest.net en Windows, sin fecha, hora, laboratorio ni número de usuarios, y su proveedor visible es un operador móvil; no consta que sea la red institucional",
+      "que_haria_falsarla": "que la mediana de bajada medida en Wi-Fi supere 0,21 Mbps (1,5 x 0,14) con la red institucional"
+    },
+    {
+      "id": "cableado_8_63",
+      "valor_mbps": 8.63,
+      "sentido": "bajada",
+      "tipo_enlace": "ethernet",
+      "fuente": "informe: 4.alternativas.tex:7 y 8.anexos.tex:7 (Figura 2, punto del docente)",
+      "limite": "captura sin fecha ni hora, tomada en el punto del docente y no en un puesto de alumno",
+      "que_haria_falsarla": "que la mediana de bajada medida por cable supere 12,95 Mbps (1,5 x 8,63)"
+    },
+    {
+      "id": "dhcp_manual",
+      "afirmacion": "en los laboratorios hay que configurar la IP manualmente y hay fallas de asignación DHCP en 8 laboratorios",
+      "fuente": "informe: 2.problema.tex:40 (declaración atribuida al Ing. Ademir Portillo) y 4.alternativas.tex:7",
+      "que_haria_falsarla": "que todos los equipos medidos obtengan configuración automática, con dirección dentro del rango, puerta y DNS, sin 169.254.x.x"
+    },
+    {
+      "id": "ocho_laboratorios",
+      "afirmacion": "8 laboratorios presentan fallas de asignación DHCP en su red cableada",
+      "fuente": "informe: 4.alternativas.tex:7 (sin lista de laboratorios)",
+      "que_haria_falsarla": "que los laboratorios medidos presenten asignación automática correcta en todos sus equipos; con menos de los 8 laboratorios medidos solo puede afirmarse de los medidos"
+    },
+    {
+      "id": "wifi_no_visible",
+      "afirmacion": "en algunas aulas no aparece la señal Wi-Fi",
+      "fuente": "informe: 2.problema.tex:14 y E1 en 2.problema.tex:38",
+      "que_haria_falsarla": "que en los ambientes medidos el equipo se asocie a la red institucional con señal utilizable y complete las transacciones"
+    }
+  ],
+  "controles": [
+    "Pareo de extremos: la misma prueba de capacidad, con el mismo tamaño y el mismo número de clientes, contra el servidor de referencia del laboratorio y contra el VPS. Cambia el destino, no el instrumento.",
+    "Cuatro casillas hora x concurrencia (R0-R3) para separar el efecto de la hora punta del efecto de la concurrencia.",
+    "Un solo cliente como línea base y repeticiones múltiples: cada cifra reportada es una mediana con p10 y p90, nunca un dato único.",
+    "Observación en uso real (R4) sin carga sintética, para no confundir la prueba de carga con la clase real.",
+    "Registro del estado de DHCP y del tipo de enlace en cada muestra: sin ese contexto, una cifra de caudal no se puede atribuir."
+  ],
+  "fuera_de_alcance_declarado": [
+    "El enlace troncal de fibra y la salida a Internet a cargo de la UNSAAC (informe: 5.alcance.tex:33). El experimento los mide para poder atribuir, no para corregirlos.",
+    "Datos móviles personales: prohibidos como fuente de medición.",
+    "Cambios de configuración en la red del laboratorio: el experimento observa, no interviene. La renovación DHCP forzada es la única acción intrusiva y requiere autorización explícita."
+  ]
+}
