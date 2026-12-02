@@ -21,6 +21,13 @@ from urllib.parse import urlparse
 ESQUEMA = "pens-ia/medicion/1"
 RAIZ = Path(__file__).resolve().parent.parent
 
+# En consolas de Windows (cp1252) un carácter fuera de esa tabla —una flecha,
+# por ejemplo— aborta el informe con UnicodeEncodeError. Se degrada a "?" en vez
+# de perder la corrida.
+for _flujo in (sys.stdout, sys.stderr):
+    if hasattr(_flujo, "reconfigure"):
+        _flujo.reconfigure(errors="replace")
+
 
 # --------------------------------------------------------------------------- #
 # Mensajes

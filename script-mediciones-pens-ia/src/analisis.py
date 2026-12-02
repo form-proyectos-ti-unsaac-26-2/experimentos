@@ -486,7 +486,7 @@ def informar(registros: list, salida_json=None) -> int:
     print("2. TRAMO LOCAL CONTRA SALIDA (medianas)")
     linea()
     print(f"{'laboratorio':<12} {'condición':<20}{'cli':>4}{'gw ms':>9}{'gw %':>7}"
-          f"{'LAN ↓':>11}{'salida ↓':>11}{'razón':>8}{'esc.':>7}")
+          f"{'LAN baj':>11}{'salida baj':>11}{'razón':>8}{'esc.':>7}")
     detalle = {}
     for (lab, condicion, clientes, run), conjunto in sorted(grupos.items()):
         metricas = {
