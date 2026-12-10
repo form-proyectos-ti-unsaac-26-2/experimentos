@@ -6,7 +6,11 @@ __pycache__/
 # Configuración local (contiene el dominio del VPS)
 .env
 
-# Resultados: son evidencia, no código. Se conservan fuera de git para que cada
-# corrida se guarde y se respalde por separado (ver README de cada carpeta).
+# Resultados: la evidencia cruda del VPS se versiona (es la fuente del análisis y
+# debe poder reproducirse sin red). Las corridas locales y los diarios de envío de
+# cada equipo no: se guardan y respaldan aparte.
 resultados/
 datos/
+!script-mediciones-pens-ia/resultados/
+script-mediciones-pens-ia/resultados/*
+!script-mediciones-pens-ia/resultados/vps-*.jsonl

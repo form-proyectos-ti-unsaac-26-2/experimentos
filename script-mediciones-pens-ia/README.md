@@ -148,6 +148,16 @@ laboratorio, ambiente, condición, franja real, run, repetición, fase, equipo, 
 clientes concurrentes, estado de red del equipo, tipo de prueba, tramo y resultado.
 Nada se sobrescribe: cada corrida escribe `resultados/<run>.jsonl`.
 
+La evidencia del VPS se versiona en el repositorio: `resultados/vps-<fecha>.jsonl`
+es la copia cruda de lo que llegó al almacén, tal como lo entrega la API, sin
+correcciones ni interpretación. El análisis corre sobre ese archivo, así que
+cualquiera puede recontar los datos sin depender de que el VPS esté arriba:
+
+```bash
+./medir.sh --traer resultados/vps-2026-12-03.jsonl      # refresca la copia
+./medir.sh --analizar resultados/vps-2026-12-03.jsonl   # informe desde el crudo
+```
+
 ```bash
 ./medir.sh --analizar resultados/309-punta-2026-12-02.jsonl
 ```
@@ -215,7 +225,7 @@ src/servidor_referencia.py  rol servidor de referencia del tramo local
 config/diseno.json          protocolo y reglas de atribución pre-registradas
 config/transacciones.json   catálogo de transacciones reales con su fuente
 tests/autoprueba.py         autoprueba local del flujo completo
-resultados/                 evidencia (no se versiona)
+resultados/vps-*.jsonl      evidencia cruda del VPS (sí se versiona)
 ```
 
 `config/diseno.json` es el contrato del experimento: si se cambian sus umbrales
