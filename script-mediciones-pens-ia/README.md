@@ -62,67 +62,76 @@ solo entrega y recibe bytes para que el otro extremo mida.
 
 ## Medir en 1 máquina
 
-Una sesión de usuario (latencia, DHCP y transacciones del curso) más N clientes
-sintéticos en la misma máquina:
-
 ```bash
-./medir.sh --laboratorio 309 \
-           --condicion punta_concurrente \
-           --clientes 6 --clientes-totales 6 \
-           --servidor-local http://192.168.10.20:8080 \
-           --repeticiones 5
+./medir.sh --clientes 6                             # sin referencia local: solo salida
+./medir.sh --clientes 6 --servidor-local http://192.168.10.20:8080   # con tramo local
 ```
 
-`--clientes` son los clientes concurrentes de esa máquina. Con `--clientes 6` el
-script lanza 6 transferencias simultáneas contra el servidor de referencia y contra
-el VPS, y mide además latencia al primer salto **mientras** esas transferencias
-ocurren.
+`--clientes` son las transferencias simultáneas de esa máquina: con `--clientes 6` el
+script lanza 6 transferencias a la vez contra el VPS (y contra el servidor de
+referencia si se pasa), y mide latencia al primer salto **mientras** ocurren.
+
+Laboratorio, equipo, condición y nombre de la corrida **no se escriben**: se derivan
+de la subred (`config/redes.json`), de la IPv4, de la hora y de `--clientes` (ver
+«Identidad de la muestra» más abajo).
 
 ## Medir en N máquinas
 
-Todas las máquinas comparten el mismo `--run` y declaran el total:
+La misma línea en todos los equipos del mismo segmento; el script la ordena solo:
 
 ```bash
-# equipo 1
-./medir.sh --laboratorio 309 --condicion punta_concurrente \
-           --clientes 6 --clientes-totales 24 --run 309-punta-2026-12-02 \
-           --servidor-local http://192.168.10.20:8080 --etiqueta-equipo PC-309-01
-
-# equipos 2, 3 y 4: mismo --run, mismo --clientes-totales
-./medir.sh --laboratorio 309 --condicion punta_concurrente \
-           --clientes 6 --clientes-totales 24 --run 309-punta-2026-12-02 \
-           --servidor-local http://192.168.10.20:8080 --etiqueta-equipo PC-309-02
+# en las N máquinas, idéntico
+./medir.sh --clientes 6 --servidor-local http://192.168.10.20:8080
 ```
 
-El análisis agrupa por `(laboratorio, condición, clientes totales, run)`, así que
-las muestras de las cuatro máquinas se suman como una sola condición de 24 clientes,
-y el caudal agregado por repetición sale de la suma de los 24 clientes.
+Cada equipo se identifica por su IPv4 (`segmento-<último octeto>`), la condición y el
+`--run` se derivan iguales en todas, y la concurrencia del grupo se cuenta de los
+datos al analizar (pares `equipo, índice de cliente`), no de una declaración. Si una
+máquina no llega, el informe muestra la observada, no la que se pretendía.
 
-## Condiciones (no se improvisan)
+Para separar dos intentos de la misma franja el mismo día, pasar `--run` explícito.
 
-| Condición | Cuándo | Clientes | Comando |
-| --- | --- | --- | --- |
-| `linea_base` | hora valle | 1 | `--condicion linea_base --clientes 1` |
-| `punta_1` | 09:00-11:00 o 16:00-18:00 | 1 | `--condicion punta_1 --clientes 1` |
-| `punta_concurrente` | hora punta | N del inventario | `--condicion punta_concurrente --clientes N` |
-| `valle_concurrente` | hora valle | N | `--condicion valle_concurrente --clientes N` |
-| `uso_real` | durante una clase | 1 | `--condicion uso_real --pocas-muestras` |
-| `autoprueba` | solo local | 1-2 | `--condicion autoprueba --sin-salida` |
+## Identidad de la muestra: qué se deriva
 
-Las condiciones concurrentes **exigen** `--clientes` explícito: medir «concurrencia»
-sin declarar cuántos sería una muestra sin condición. La hora real se registra junto a
-la condición declarada; si no coinciden, la muestra queda marcada con la franja real y
-aparece un aviso.
+| Campo | De dónde sale |
+| --- | --- |
+| `laboratorio` | subred del equipo según `config/redes.json`; `192.168.0.*` = 309-310, `192.168.100.*` = 311-312. Si la subred no está en el mapa, la corrida se detiene |
+| `etiqueta_equipo` | `segmento-<último octeto de la IPv4>`; único aunque las imágenes del laboratorio compartan hostname |
+| `condicion` | hora (punta 09:00–11:00 y 16:00–18:00) y `--clientes`: `punta_1`, `linea_base`, `punta_concurrente` o `valle_concurrente` |
+| `franja_horaria` | la hora, contra las ventanas de `config/diseno.json` |
+| `run` | `segmento-franja-fecha`, igual en todos los equipos de la sesión |
+| `segmento_red` | el segmento físico; `laboratorio_declarado` guarda lo que se haya pasado a mano |
+
+`--condicion` y `--laboratorio` siguen existiendo solo para forzar algo distinto (una
+clase real, por ejemplo, con `--condicion uso_real`), y un laboratorio declarado que
+no coincide con la subred produce un aviso.
+
+## Condiciones (derivadas; no se improvisan)
+
+| Condición | Cuándo | Clientes |
+| --- | --- | --- |
+| `linea_base` | hora valle | 1 |
+| `punta_1` | 09:00-11:00 o 16:00-18:00 | 1 |
+| `punta_concurrente` | hora punta | 2 o más |
+| `valle_concurrente` | hora valle | 2 o más |
+| `uso_real` | durante una clase | se declara a mano |
+| `autoprueba` | solo local, sin salida | 1-2 |
+
+La hora real se registra junto a la condición; si alguien declara punta fuera de la
+ventana, la muestra queda marcada con la franja real y aparece un aviso.
 
 ## Opciones útiles
 
 ```
 --repeticiones N           repeticiones por corrida (por defecto 5)
---clientes N               clientes concurrentes de este equipo
---clientes-totales M       total declarado entre todas las máquinas
---servidor-local URL       servidor de referencia del tramo local
+--clientes N               transferencias simultáneas de este equipo
+--servidor-local URL       servidor de referencia del tramo local (habilita la atribución)
 --servidor-salida URL      extremo de capacidad de la salida (por defecto del .env)
---etiqueta-equipo TEXTO    identificador legible del equipo (por defecto: hostname)
+--laboratorio N            fuerza el laboratorio (por defecto: subred del equipo)
+--etiqueta-equipo TEXTO    fuerza la etiqueta (por defecto: segmento-último octeto)
+--condicion NOMBRE         fuerza la condición (por defecto: hora + --clientes)
+--run NOMBRE               fuerza la corrida (por defecto: segmento-franja-fecha)
+--clientes-totales M       solo como intención; la cifra que manda es la observada
 --catalogo nucleo|completo transacciones del núcleo o todas las de las guías
 --solo id1,id2             filtra transacciones por id
 --sin-salida               no medir nada fuera de la red local
@@ -223,6 +232,7 @@ src/pruebas.py              transacciones HTTP por fases, capacidad, latencia TC
 src/analisis.py             informe, veredictos, traer y reenviar
 src/servidor_referencia.py  rol servidor de referencia del tramo local
 config/diseno.json          protocolo y reglas de atribución pre-registradas
+config/redes.json           subred -> segmento (identifica el laboratorio sin preguntar)
 config/transacciones.json   catálogo de transacciones reales con su fuente
 tests/autoprueba.py         autoprueba local del flujo completo
 resultados/vps-*.jsonl      evidencia cruda del VPS (sí se versiona)

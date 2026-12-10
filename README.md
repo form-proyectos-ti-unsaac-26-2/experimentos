@@ -14,7 +14,57 @@ Dos proyectos autocontenidos:
 
 Documentación operativa: `api-pens-ia/README.md` y
 `script-mediciones-pens-ia/README.md`. Este archivo explica **por qué** el
-experimento está diseñado así.
+experimento está diseñado así. Las reglas de operación para quien toque el código
+están en `AGENTS.md`.
+
+---
+
+## 0. Cómo usar este repositorio
+
+Dos mitades y una regla: **la evidencia es el dato crudo; el análisis se calcula
+desde él**. Ningún cambio de código reescribe lo ya medido.
+
+| Ruta | Qué hay |
+| --- | --- |
+| `api-pens-ia/` | API recolectora (biblioteca estándar) y su `deploy.sh` para el VPS |
+| `script-mediciones-pens-ia/` | El medidor, sus configuraciones y su análisis |
+| `…/config/diseno.json` | Protocolo y reglas de atribución, fijados antes de medir |
+| `…/config/redes.json` | Subred → segmento: `192.168.0.*` = 309-310, `192.168.100.*` = 311-312 |
+| `…/resultados/vps-*.jsonl` | **Evidencia cruda** del VPS, versionada tal como la entrega la API |
+| `AGENTS.md` | Invariantes, mapa completo, cómo verificar, pendientes |
+
+### Uso normal
+
+```bash
+cd script-mediciones-pens-ia
+./medir.sh --autoprueba                              # 31/31 sin tocar la red
+./medir.sh --clientes 6                              # medir: el resto se deriva
+./medir.sh --traer resultados/vps-2026-12-03.jsonl   # refrescar la copia del almacén
+./medir.sh --analizar resultados/vps-2026-12-03.jsonl
+```
+
+En la medición solo importan dos flags: `--clientes N` (transferencias simultáneas
+de esa PC) y, si hay un equipo de referencia en la misma VLAN,
+`--servidor-local http://<ip>:8080`. Lo demás se calcula:
+
+- **laboratorio** ← subred del equipo según `config/redes.json`; si la subred no
+  está en el mapa, el script se detiene en vez de adivinar;
+- **equipo** ← `segmento-<último octeto de la IPv4>`, único aunque las imágenes del
+  laboratorio estén clonadas con el mismo hostname;
+- **condición** ← hora (punta 09:00–11:00 y 16:00–18:00) y `--clientes`;
+- **run** ← `segmento-franja-fecha`, idéntico en todos los equipos de la sesión.
+
+### Despliegue vivo
+
+`https://script.daferprieto.com` sirve las instrucciones, el paquete descargable
+(`/descargas/`), el informe regenerable (`/informe/`) y la API (`/v1/*`). Los
+scripts de operación están en `~/bin/` del servidor `ssh acuare` (ver `AGENTS.md`).
+
+### Qué está medido hoy
+
+`resultados/vps-2026-12-03.jsonl`: 1 045 muestras, 4 corridas, dos segmentos
+(309-310 y 311-312). Todos los grupos dan `no_concluyente` por `sin_medicion_local`:
+sin equipo de referencia no hay tramo local y por tanto no hay atribución.
 
 ---
 
@@ -240,32 +290,32 @@ Declararlo es parte del rigor:
 ## 5. Orden de ejecución recomendado
 
 ```bash
-# 1. En el VPS
+# 1. En el VPS (una sola vez)
 git clone <repo> && cd experimentos/api-pens-ia
-cp .env.example .env && $EDITOR .env      # puerto y carpeta de datos
-sudo ./deploy.sh                          # servicio systemd + verificación de salud
-sudo ./deploy.sh --probar                 # autoprueba de la API en el propio VPS
+cp .env.example .env && $EDITOR .env       # API_HOST=127.0.0.1, puerto y carpeta de datos
+sudo ./deploy.sh                           # unidad systemd + verificación de salud
+./deploy.sh --probar                       # 26/26 en el propio VPS
 
-# 2. En las máquinas del laboratorio
+# 2. En cada PC del laboratorio (Windows: Git Bash, no PowerShell)
+git clone <repo>  # o el instalador de la web, que trae solo el medidor
 cd experimentos/script-mediciones-pens-ia
-cp .env.example .env && $EDITOR .env      # RESULTS_ENDPOINT=https://<tu-dominio>/v1/mediciones
-./medir.sh --autoprueba                   # valida el flujo completo, sin medir la red
-./medir.sh --plan                         # imprime el protocolo y los comandos exactos
+cp .env.example .env && $EDITOR .env       # RESULTS_ENDPOINT=https://<dominio>/v1/mediciones
+./medir.sh --autoprueba                     # 31/31, sin medir la red
+./medir.sh --plan                           # protocolo pre-registrado y comandos
 
-# 3. En el laboratorio, con un equipo como servidor de referencia
-./medir.sh --servidor-local --puerto 8080   # equipo de referencia, dejarlo corriendo
+# 3. Equipo de referencia del tramo local (misma VLAN, se deja corriendo)
+./medir.sh --servidor-local --puerto 8080
 
-# 4. En las máquinas que miden (ver README del medidor para N equipos)
-./medir.sh --laboratorio 309 --condicion punta_concurrente --clientes 6 \
-           --clientes-totales 24 --run 309-punta-2026-12-02 \
-           --servidor-local http://192.168.10.20:8080
+# 4. En las PCs que miden — la misma línea en todas
+./medir.sh --clientes 6 --servidor-local http://<ip-del-referencia>:8080
 
-# 5. Análisis (local o de lo que quedó en el VPS)
-./medir.sh --analizar resultados/309-punta-2026-12-02.jsonl
-./medir.sh --traer resultados/vps.jsonl --run 309-punta-2026-12-02
+# 5. Análisis, desde el dato crudo
+./medir.sh --traer resultados/vps-<fecha>.jsonl
+./medir.sh --analizar resultados/vps-<fecha>.jsonl
 ```
 
----
+El paso 4 imprime al final cuántas muestras llegaron al VPS y cuántas quedaron
+pendientes; si algo no subió, `./medir.sh --reenviar resultados/<run>.jsonl`.
 
 ## 6. Supuestos pendientes de confirmar
 
@@ -294,8 +344,13 @@ Nada de esto se asume resuelto; cada punto tiene dueño en la Fase 1 del proyect
 
 ## 7. Estado
 
-- `informe/` y `material/` se leyeron y **no se modificaron**.
-- Los dos proyectos se ejecutan y sus autopruebas pasan en local
-  (`./deploy.sh --probar`: 26 comprobaciones; `./medir.sh --autoprueba`: 31,
-  incluidas las que verifican que el motor puede contradecir el diagnóstico).
-- Sin commit ni push: los cambios quedan listos para revisión.
+- Autopruebas al día: `./deploy.sh --probar` 26/26 y `./medir.sh --autoprueba` 31/31.
+- Desplegado y en uso: `https://script.daferprieto.com` (API recolectora, paquete
+  descargable e informe regenerable).
+- Evidencia versionada: `script-mediciones-pens-ia/resultados/vps-2026-12-03.jsonl`
+  (1 045 muestras crudas); el análisis se reproduce desde el repo, sin red.
+- Veredictos actuales: `no_concluyente` en todos los grupos, por
+  `sin_medicion_local` — falta la medición del tramo local con equipo de referencia.
+- Pendiente conocido: la sonda de red en Windows no captura el SSID
+  (`src/red.py:46` decodifica como UTF-8 una salida que Windows emite en la página
+  OEM), así que `--ssid-esperado` todavía no puede usarse como guarda.
