@@ -1,17 +1,19 @@
 {
-  "version": "1.0.0",
-  "descripcion": "Laboratorio por subred del equipo. Evita depender de que una persona escriba el laboratorio correcto: la muestra ya guarda su IPv4, así que la subred identifica el ambiente. Se usa al medir cuando no se pasa --laboratorio, y al analizar para corregir muestras antiguas sin tocar el almacén.",
-  "nota": "Los prefijos son los del pabellón de la EPIIS; si una red cambia de rango, se actualiza aquí antes de medir (queda versionado con el código).",
+  "version": "1.1.0",
+  "descripcion": "Segmento de red por subred del equipo. Los laboratorios del pabellon comparten subred de a pares (misma mascara /24 y misma puerta), asi que la IPv4 identifica el segmento fisico, no el nombre del laboratorio. Se usa al medir cuando no se pasa --laboratorio y al analizar para corregir muestras antiguas sin tocar el almacen.",
+  "nota": "Comprobado con ipconfig en los cuatro laboratorios: 309 y 310 salen por 192.168.0.0/24 (puerta 192.168.0.1); 311 y 312 por 192.168.100.0/24 (puerta 192.168.100.1).",
   "redes": [
     {
       "prefijo": "192.168.100.",
-      "laboratorio": "311",
-      "ambiente": "Wi-Fi Laboratorio 311"
+      "segmento": "311-312",
+      "labs": ["311", "312"],
+      "ambiente": "Wi-Fi 311 y 312 (subred 192.168.100.0/24)"
     },
     {
       "prefijo": "192.168.0.",
-      "laboratorio": "310",
-      "ambiente": "Wi-Fi Laboratorio 310"
+      "segmento": "309-310",
+      "labs": ["309", "310"],
+      "ambiente": "Wi-Fi 309 y 310 (subred 192.168.0.0/24)"
     }
   ]
 }

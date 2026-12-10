@@ -71,7 +71,8 @@ def esperar(url, intentos=40):
 
 
 def sintetizar(laboratorio, condicion, gw_ms, gw_perdida, lan_mbps, salida_mbps,
-               clientes=1, tipo_enlace="wifi", tasa_mbps=866.0, dhcp="automatica"):
+               clientes=1, tipo_enlace="wifi", tasa_mbps=866.0, dhcp="automatica",
+               repeticion_inicial=1):
     """Fabricar muestras equivalentes a las reales, para probar la atribución sin red."""
     base = {
         "esquema": "pens-ia/medicion/1", "laboratorio": laboratorio,
@@ -91,7 +92,7 @@ def sintetizar(laboratorio, condicion, gw_ms, gw_perdida, lan_mbps, salida_mbps,
     muestras = []
     for i in range(5):
         m = json.loads(json.dumps(base))
-        m["repeticion"] = i + 1
+        m["repeticion"] = repeticion_inicial + i
         m["id_medicion"] = f"{laboratorio}-{condicion}-{i}"
         m["prueba"] = {"tipo": "ping_icmp", "tramo": "local", "objetivo": "192.168.10.1",
                        "fase": "previa"}
@@ -101,10 +102,13 @@ def sintetizar(laboratorio, condicion, gw_ms, gw_perdida, lan_mbps, salida_mbps,
                                               "p90": gw_ms * 1.2}}
         muestras.append(m)
 
-        for sentido, valor in (("bajada", lan_mbps), ("subida", lan_mbps)):
+        for cliente in range(clientes):
+          for sentido, valor in (("bajada", lan_mbps), ("subida", lan_mbps)):
             c = json.loads(json.dumps(base))
-            c["repeticion"] = i + 1
-            c["id_medicion"] = f"{laboratorio}-{condicion}-{sentido}-local-{i}"
+            c["indice_cliente"] = cliente
+            c["repeticion"] = repeticion_inicial + i
+            c["id_medicion"] = (f"{laboratorio}-{condicion}-{sentido}-local-{i}"
+                                f"-c{cliente}")
             c["prueba"] = {"tipo": f"capacidad_{sentido}", "tramo": "local",
                            "objetivo": "http://192.168.10.20:8080/v1/capacidad",
                            "fase": "carga"}
@@ -115,9 +119,11 @@ def sintetizar(laboratorio, condicion, gw_ms, gw_perdida, lan_mbps, salida_mbps,
             muestras.append(c)
 
         if salida_mbps:
+          for cliente in range(clientes):
             c = json.loads(json.dumps(base))
-            c["repeticion"] = i + 1
-            c["id_medicion"] = f"{laboratorio}-{condicion}-salida-{i}"
+            c["indice_cliente"] = cliente
+            c["repeticion"] = repeticion_inicial + i
+            c["id_medicion"] = f"{laboratorio}-{condicion}-salida-{i}-c{cliente}"
             c["prueba"] = {"tipo": "capacidad_bajada", "tramo": "salida",
                            "objetivo": "https://vps.ejemplo/v1/capacidad", "fase": "carga"}
             c["resultado"] = {"sentido": "bajada", "mbps": salida_mbps, "exito": True,
@@ -127,7 +133,7 @@ def sintetizar(laboratorio, condicion, gw_ms, gw_perdida, lan_mbps, salida_mbps,
             muestras.append(c)
 
         d = json.loads(json.dumps(base))
-        d["repeticion"] = i + 1
+        d["repeticion"] = repeticion_inicial + i
         d["id_medicion"] = f"{laboratorio}-{condicion}-dhcp-{i}"
         d["prueba"] = {"tipo": "dhcp_estado", "tramo": "local", "objetivo": "192.168.10.1",
                        "fase": "previa"}
@@ -296,7 +302,8 @@ def main() -> int:
         # escalamiento: 1 cliente entrega 300 Mbps y 8 clientes solo 60 en total
         escala = sintetizar("AUTOPRUEBA", "1_cliente", 0.8, 0.0, 300.0, 260.0, clientes=1)
         for i in range(5):
-            lote = sintetizar("AUTOPRUEBA", "8_clientes", 0.8, 0.0, 7.5, 200.0, clientes=8)
+            lote = sintetizar("AUTOPRUEBA", "8_clientes", 0.8, 0.0, 7.5, 200.0, clientes=8,
+                              repeticion_inicial=1 + 5 * i)
             escala.extend(lote)
         archivo = temp / "sintetico-ESCALA.jsonl"
         archivo.write_text("\n".join(json.dumps(m, ensure_ascii=False) for m in escala),

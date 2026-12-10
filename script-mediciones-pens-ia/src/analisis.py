@@ -72,7 +72,9 @@ def corregir_por_subred(registros: list) -> dict:
         entrada = red_del_laboratorio(red.get("ipv4"))
         if not entrada:
             continue
-        laboratorio = str(entrada.get("laboratorio"))
+        laboratorio = str(entrada.get("segmento") or entrada.get("laboratorio") or "")
+        if not laboratorio:
+            continue
         etiqueta = etiqueta_desde_ip(red.get("ipv4"), laboratorio) or registro.get(
             "etiqueta_equipo")
         if (registro.get("laboratorio") == laboratorio
@@ -84,18 +86,6 @@ def corregir_por_subred(registros: list) -> dict:
         registro["etiqueta_equipo"] = etiqueta
         resumen[laboratorio] = resumen.get(laboratorio, 0) + 1
 
-    if not resumen:
-        return resumen
-
-    # Lo declarado era el total de todas las máquinas juntas. Separadas por
-    # ambiente, el total del grupo es equipos × clientes de cada equipo.
-    for conjunto in agrupar(registros).values():
-        if not any(r.get("_laboratorio_original") for r in conjunto):
-            continue
-        equipos = len({r.get("etiqueta_equipo") for r in conjunto})
-        por_equipo = max((r.get("clientes_concurrentes") or 1) for r in conjunto)
-        for registro in conjunto:
-            registro["clientes_totales_declarados"] = equipos * por_equipo
     return resumen
 
 
@@ -105,18 +95,41 @@ def clientes_de(registro) -> int:
     return int(total or 1)
 
 
+def concurrencia_observada(registros: list) -> dict:
+    """Pares (equipo, índice de cliente) vistos por (laboratorio, condición, run).
+
+    Cada muestra de capacidad lleva el índice del cliente que la produjo, así que
+    la concurrencia real se cuenta de lo que llegó: no hace falta declararla ni
+    suponer cuántas máquinas estaban prendidas.
+    """
+    pares = {}
+    for registro in registros:
+        if not (registro.get("prueba") or {}).get("tipo", "").startswith("capacidad_"):
+            continue
+        if registro.get("indice_cliente") is None:
+            continue
+        clave = (registro.get("laboratorio") or "?",
+                 registro.get("condicion") or "?",
+                 str(registro.get("run_id") or "?"))
+        pares.setdefault(clave, set()).add(
+            (registro.get("etiqueta_equipo"), registro.get("indice_cliente")))
+    return {clave: len(valor) for clave, valor in pares.items() if valor}
+
+
 def agrupar(registros: list) -> dict:
     """Clave: (laboratorio, condición, clientes de la condición, run).
 
     El run entra en la clave para no mezclar corridas distintas: si se repite el
     protocolo otro día, son dos filas comparables, no una sola muestra inflada.
     """
+    observado = concurrencia_observada(registros)
     grupos = {}
     for registro in registros:
-        clave = (registro.get("laboratorio") or "?",
-                 registro.get("condicion") or "?",
-                 clientes_de(registro),
-                 str(registro.get("run_id") or "?"))
+        clave3 = (registro.get("laboratorio") or "?",
+                  registro.get("condicion") or "?",
+                  str(registro.get("run_id") or "?"))
+        clave = (clave3[0], clave3[1], observado.get(clave3) or clientes_de(registro),
+                 clave3[2])
         grupos.setdefault(clave, []).append(registro)
     return grupos
 
@@ -534,6 +547,15 @@ def informar(registros: list, salida_json=None) -> int:
         repeticiones = len({r.get("repeticion") for r in conjunto})
         print(f"{lab:<12} {condicion:<20}{run[:23]:<24}{clientes:>4}{equipos:>5}"
               f"{repeticiones:>5}{len(conjunto):>10}")
+
+    declarados = {r.get("clientes_totales_declarados") for r in registros
+                  if r.get("clientes_totales_declarados")}
+    observados = {c for _, _, c, _ in grupos}
+    if declarados and declarados != observados:
+        print()
+        print(f"   concurrencia: declarada {sorted(declarados)} · observada en los datos "
+              f"{sorted(observados)} (manda la observada; la declaración quedó como "
+              "intención, no como cifra)")
 
     print()
     print("2. TRAMO LOCAL CONTRA SALIDA (medianas)")

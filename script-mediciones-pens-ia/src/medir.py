@@ -58,6 +58,8 @@ def construir_contexto(args, diseno: dict, red: dict) -> dict:
         "run_id": args.run,
         "repeticion": args.repeticion_actual,
         "laboratorio": args.laboratorio,
+        "segmento_red": getattr(args, "segmento", ""),
+        "laboratorio_declarado": getattr(args, "laboratorio_declarado", ""),
         "ambiente": args.ambiente,
         "condicion": args.condicion,
         "condicion_origen": getattr(args, "condicion_origen", "declarada"),
@@ -498,22 +500,27 @@ def main(argv=None) -> int:
     if not validar_red_institucional(args, red):
         return 2
 
-    if not args.laboratorio:
-        entrada = red_del_laboratorio(red.get("ipv4"))
-        if not entrada:
-            error("no se pudo inferir el laboratorio por la subred del equipo "
+    args.laboratorio_declarado = args.laboratorio or ""
+    entrada = red_del_laboratorio(red.get("ipv4"))
+    if entrada:
+        args.segmento = str(entrada.get("segmento") or entrada.get("laboratorio") or "")
+        labs = [str(x) for x in entrada.get("labs", [])]
+        if args.laboratorio and labs and str(args.laboratorio) not in labs:
+            aviso(f"declaraste el laboratorio {args.laboratorio}, pero la subred del equipo "
+                  f"({red.get('ipv4')}) es el segmento {args.segmento}: revisa dónde estás "
+                  "conectado")
+    else:
+        args.segmento = ""
+        if not args.laboratorio:
+            error("no se pudo inferir el segmento por la subred del equipo "
                   f"({red.get('ipv4') or 'sin IPv4'}): no está en config/redes.json.")
             error("Pasa --laboratorio N o agrega la subred al mapa antes de medir.")
             return 2
-        args.laboratorio = str(entrada.get("laboratorio"))
-        msg(f"laboratorio {args.laboratorio} inferido por la subred "
-            f"({red.get('ipv4')} -> {entrada.get('ambiente') or 'según config/redes.json'})")
-    else:
-        entrada = red_del_laboratorio(red.get("ipv4"))
-        if entrada and str(entrada.get("laboratorio")) != str(args.laboratorio):
-            aviso(f"declaraste el laboratorio {args.laboratorio}, pero la subred del equipo "
-                  f"({red.get('ipv4')}) corresponde al {entrada.get('laboratorio')}: "
-                  "revisa dónde estás conectado o corrige --laboratorio")
+
+    if args.segmento:
+        msg(f"segmento {args.segmento} inferido por la subred "
+            f"({red.get('ipv4')} -> {entrada.get('ambiente') or 'config/redes.json'})")
+    args.laboratorio = args.segmento or str(args.laboratorio)
 
     if not args.etiqueta_equipo:
         args.etiqueta_equipo = (etiqueta_desde_ip(red.get("ipv4"), args.laboratorio)
@@ -542,6 +549,8 @@ def main(argv=None) -> int:
         with candado:
             pendientes.append(registro)
 
+    envios = {"aceptadas": 0, "lotes_ok": 0, "pendientes": 0, "motivo": ""}
+
     def volcar():
         with candado:
             lote, pendientes[:] = list(pendientes), []
@@ -554,7 +563,13 @@ def main(argv=None) -> int:
                 envio = {"enviado": False, "endpoint": None,
                          "motivo": "RESULTS_ENDPOINT no configurado en .env"}
             registrar_envio(diario, lote, envio)
-            if not envio["enviado"]:
+            if envio["enviado"]:
+                envios["aceptadas"] += len(lote)
+                envios["lotes_ok"] += 1
+            else:
+                envios["pendientes"] += len(lote)
+                envios["motivo"] = str(envio.get("motivo") or envio.get("estado_http")
+                                        or "sin detalle")
                 aviso(f"no se pudo enviar el lote ({envio.get('motivo')}); "
                       f"queda en {archivo.name} para --reenviar")
         return len(lote)
@@ -602,6 +617,21 @@ def main(argv=None) -> int:
     duracion = time.monotonic() - inicio
     total = len([l for l in archivo.open(encoding="utf-8") if l.strip()]) if archivo.exists() else 0
     msg(f"fin: {total} muestras en {archivo} ({duracion/60:.1f} min)")
+
+    # Qué llegó al VPS, sin que nadie tenga que revisar archivos a mano.
+    if args.sin_envio:
+        aviso("corrida sin envío (--sin-envio): nada salió de este equipo")
+    elif not endpoint:
+        aviso("no se envió nada: falta RESULTS_ENDPOINT en .env")
+        aviso(f"el respaldo local queda en {archivo.name}; reenvíalo con "
+              f"./medir.sh --reenviar {archivo}")
+    elif envios["pendientes"]:
+        aviso(f"al VPS llegaron {envios['aceptadas']} muestras en {envios['lotes_ok']} lote(s); "
+              f"quedaron {envios['pendientes']} muestras sin enviar ({envios['motivo']})")
+        aviso(f"reenvía con: ./medir.sh --reenviar {archivo}")
+    else:
+        msg(f"al VPS llegaron {envios['aceptadas']} muestras en {envios['lotes_ok']} lote(s); "
+            "nada pendiente")
     msg(f"análisis: ./medir.sh --analizar {archivo}")
     return 0
 
